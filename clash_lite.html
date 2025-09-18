@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Clash-Lite — School Edition Prototype</title>
+  <script src="https://cdn.jsdelivr.net/npm/phaser@3.60.0/dist/phaser.min.js"></script>
+  <style>
+    html,body { height:100%; margin:0; background:#0e0f12; color:#e8eef6; font-family:system-ui,Segoe UI,Roboto,Arial }
+    #wrap{ max-width:980px; margin:12px auto }
+    #game-container { width:900px; margin:8px auto; background:#111; border-radius:8px; overflow:hidden }
+    #ui { width:900px; margin:8px auto; display:flex; gap:8px; align-items:center }
+    .card { background:rgba(255,255,255,0.03); padding:6px; border-radius:6px; min-width:86px; text-align:center; cursor:pointer }
+    .card img { width:64px; height:64px; object-fit:cover; display:block; margin:0 auto 6px; border-radius:6px }
+    #deck { display:flex; gap:8px; overflow:auto; padding-bottom:4px }
+    #customForm { width:980px; margin:10px auto; display:flex; gap:8px; align-items:center; flex-wrap:wrap }
+    input,select,button { padding:8px; border-radius:6px; border:1px solid #222; background:#0b0b0b; color:#e8eef6 }
+    button { background:#1fb67a; border:0; color:#021 }
+    #tools { display:flex; gap:8px; margin-left:auto }
+    #notice{ font-size:13px; color:#cdd; margin:8px 0 }
+    .small{ font-size:13px; color:#c0c6cc }
+  </style>
+</head>
+<body>
+  <div id="wrap">
+    <h2>Clash-Lite — School Edition (Prototype)</h2>
+    <div id="notice">⚠️ <strong>Privacy & Consent:</strong> If you include real students' names or pictures, make sure you have explicit permission from each student (and a parent/guardian if under 18). This prototype stores data locally unless you host it. See below for cost-free hosting instructions.</div>
+
+    <div id="game-container"></div>
+
+    <div id="ui">
+      <div id="deck"></div>
+      <div style="margin-left:auto;color:#cbd">Elixir: <span id="elixir">0</span></div>
+    </div>
+
+    <form id="customForm">
+      <input id="cName" placeholder="Name (e.g. Alex)" />
+      <input id="cImg" placeholder="Image URL (optional)" style="min-width:240px" />
+      <select id="cType">
+        <option value="melee">Melee</option>
+        <option value="ranged">Ranged</option>
+        <option value="splash">Splash</option>
+        <option value="support">Support</option>
+      </select>
+      <input id="cHp" placeholder="HP" style="width:80px" />
+      <input id="cDmg" placeholder="Dmg" style="width:80px" />
+      <input id="cCost" placeholder="Cost" style="width:80px" />
+      <button id="addBtn">Add Card</button>
+      <div id="tools">
+        <button id="saveLocal" type="button">Save Deck (local)</button>
+        <button id="exportJson" type="button">Export JSON</button>
+        <input id="importFile" type="file" accept="application/json" style="display:none" />
+        <button id="importBtn" type="button">Import JSON</button>
+        <button id="resetDeck" type="button">Reset Deck</button>
+      </div>
+    </form>
+
+    <div class="small">Hosting free: you can publish this single HTML file to <strong>GitHub Pages</strong> (free) or share it directly with students. Instructions are below.</div>
+
+    <hr />
+    <h4>Quick hosting & privacy notes</h4>
+    <ol>
+      <li>To host free: create a GitHub repository and add this HTML file as <code>index.html</code>. Enable GitHub Pages for the repo. Your game will be available under <code>https://{username}.github.io/{repo}</code> (no cost).</li>
+      <li>If you want multiplayer across the internet later, that requires a server (signaling) or paid hosting — but you can start with local play or pass-and-play for free.</li>
+      <li>Always get written consent for student names/photos. You can instead use nicknames or avatars to avoid personal data.</li>
+    </ol>
+  </div>
+
+<script>
+// --- Deck + persistence ---
+const STORAGE_KEY = 'clash_school_deck_v1';
+let CHARACTERS = JSON.parse(localStorage.getItem(STORAGE_KEY)) || [
+  { id:'knight', name:'Knight', img:'', type:'melee', hp:120, dmg:18, cost:3 },
+  { id:'archer', name:'Archer', img:'', type:'ranged', hp:70, dmg:12, cost:2 },
+  { id:'wizard', name:'Wizard', img:'', type:'splash', hp:80, dmg:14, cost:4 }
+];
+
+function saveLocal(){ localStorage.setItem(STORAGE_KEY, JSON.stringify(CHARACTERS)); alert('Deck saved locally (browser localStorage).') }
+function resetDeck(){ if(confirm('Reset to default example characters?')){ localStorage.removeItem(STORAGE_KEY); location.reload(); } }
+
+document.getElementById('saveLocal').onclick = saveLocal;
+document.getElementById('resetDeck').onclick = resetDeck;
+
+// export / import JSON
+function exportJSON(){ const data = JSON.stringify(CHARACTERS, null, 2); const blob = new Blob([data], {type:'application/json'}); const url = URL.createObjectURL(blob); const a=document.createElement('a'); a.href=url; a.download='deck.json'; a.click(); URL.revokeObjectURL(url); }
+document.getElementById('exportJson').onclick = exportJSON;
+
+document.getElementById('importBtn').onclick = ()=> document.getElementById('importFile').click();
+document.getElementById('importFile').onchange = function(e){ const f=e.target.files[0]; if(!f) return; const r=new FileReader(); r.onload=function(){ try{ const arr=JSON.parse(r.result); if(!Array.isArray(arr)) throw 0; CHARACTERS=arr; saveLocal(); renderDeck(); alert('Imported deck.json — saved to local storage.'); } catch(err){ alert('Invalid JSON file.'); } }; r.readAsText(f);} ;
+
+// ---- Phaser game ----
+const config = { type: Phaser.AUTO, width: 900, height: 500, parent: 'game-container', backgroundColor: '#131316', physics:{ default:'arcade', arcade:{ debug:false } }, scene:{ preload, create, update } };
+const game = new Phaser.Game(config);
+let playerUnits, enemyUnits, towers, elixir = 0;
+
+function preload(){ this.load.image('placeholder', 'https://dummyimage.com/64x64/666/fff.png&text=?'); this.load.image('tower', 'https://dummyimage.com/80x120/444/fff.png&text=Tower'); }
+
+function create(){ const scene=this; this.add.rectangle(450,250,900,500,0x0e0e0e);
+  towers = this.physics.add.staticGroup(); towers.create(110,120,'tower').setScale(1).refreshBody().side='enemy'; towers.create(790,120,'tower').setScale(1).refreshBody().side='enemy'; towers.create(110,380,'tower').setScale(1).refreshBody().side='player'; towers.create(790,380,'tower').setScale(1).refreshBody().side='player';
+  playerUnits=this.physics.add.group(); enemyUnits=this.physics.add.group(); this.physics.add.overlap(playerUnits, towers, unitHitTower, null, this); this.physics.add.overlap(enemyUnits, towers, unitHitTower, null, this); this.physics.add.overlap(playerUnits, enemyUnits, unitsCollide, null, this);
+  this.time.addEvent({ delay:4000, loop:true, callback:spawnEnemy, callbackScope:this }); this.time.addEvent({ delay:1000, loop:true, callback:()=>{ elixir = Math.min(10, elixir+1); document.getElementById('elixir').innerText = elixir }, callbackScope:this }); renderDeck(); }
+
+function update(){ playerUnits.getChildren().forEach(u=>{ if(!u.active) return; u.body.setVelocityY(-40); }); enemyUnits.getChildren().forEach(u=>{ if(!u.active) return; u.body.setVelocityY(40); }); }
+
+function unitsCollide(a,b){ if(!a.hp||!b.hp) return; a.hp -= b.dmg; b.hp -= a.dmg; if(a.hp<=0) a.destroy(); if(b.hp<=0) b.destroy(); }
+function unitHitTower(unit, tower){ if(!unit.active) return; tower.hp = tower.hp || 300; tower.hp -= unit.dmg; unit.destroy(); if(tower.hp<=0){ tower.destroy(); } }
+
+function spawnUnit(scene, char, x, y, group){ const s = scene.add.image(x,y,'placeholder').setDisplaySize(48,48); if(char.img){ // try load remote image safely
+    scene.load.image('img_'+char.id, char.img); scene.load.once('complete', ()=>{ try{ s.setTexture('img_'+char.id) }catch(e){} }); scene.load.start(); }
+  scene.physics.add.existing(s); s.hp = char.hp; s.dmg = char.dmg; s.char = char; s.setDepth(2); group.add(s); return s; }
+
+function spawnEnemy(){ const c = CHARACTERS[Math.floor(Math.random()*CHARACTERS.length)]; spawnUnit(this, c, Phaser.Math.Between(170,730), 40, enemyUnits); }
+
+// --- UI + deck logic ---
+function renderDeck(){ const deck = document.getElementById('deck'); deck.innerHTML=''; CHARACTERS.forEach(ch=>{ const card = document.createElement('div'); card.className='card'; const img = document.createElement('img'); img.src = ch.img || 'https://dummyimage.com/64x64/666/fff.png&text=?'; const nm = document.createElement('div'); nm.innerText = ch.name + ' ('+ch.cost+')'; card.appendChild(img); card.appendChild(nm); card.onclick = ()=>{ tryDeploy(ch) }; deck.appendChild(card); }); }
+
+function tryDeploy(ch){ if(elixir < ch.cost) { alert('Not enough elixir'); return; } elixir -= ch.cost; document.getElementById('elixir').innerText = elixir; const scene = game.scene.scenes[0]; spawnUnit(scene, ch, Phaser.Math.Between(170,730), 420, playerUnits); }
+
+// --- form to add custom characters at runtime ---
+const form = document.getElementById('customForm'); form.addEventListener('submit', e=>{ e.preventDefault(); const id = 'c_'+Date.now(); const name = document.getElementById('cName').value || 'Custom'; const img = document.getElementById('cImg').value || ''; const type = document.getElementById('cType').value; const hp = parseInt(document.getElementById('cHp').value) || 100; const dmg = parseInt(document.getElementById('cDmg').value) || 10; const cost = parseInt(document.getElementById('cCost').value) || 3; const ch = { id, name, img, type, hp, dmg, cost }; CHARACTERS.push(ch); renderDeck(); saveLocal(); // clear
+  document.getElementById('cName').value=''; document.getElementById('cImg').value=''; document.getElementById('cHp').value=''; document.getElementById('cDmg').value=''; document.getElementById('cCost').value=''; });
+
+</script>
+</body>
+</html>
